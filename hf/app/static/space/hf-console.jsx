@@ -10,8 +10,8 @@ const HF_TONE = {
 
 const HF_BOOT = [
   "hub https://api.matrixhub.io",
-  "Ask Matrix in plain English, or run a command.",
-  "Questions are saved to improve the answers: please don't share personal data.",
+  "Run a command, or try the examples below in order.",
+  "Questions typed in plain English are saved: please don't share personal data.",
 ];
 
 function HFLine({ text, tone }) {
@@ -307,8 +307,9 @@ function HFConsole() {
       else { cmdIdx.current = cmdHist.current.length; setValue(""); } }
   }
 
-  const chips = ["matrix help", 'matrix install "Microsoft Learn MCP" --alias learn', "matrix run learn",
-    'matrix do learn "What is Azure Functions?"', "matrix mcp test"];
+  // The example of www.matrixhub.io. None of these commands uses an AI model.
+  const chips = ["matrix help", "matrix search github", 'matrix install "Microsoft Learn MCP" --alias learn',
+    "matrix run learn", 'matrix do learn "What is Azure Functions?"'];
 
   return (
     <div className="hf-console" style={{ position: "relative", display: "flex", flexDirection: "column", background: "#000402" }}>
@@ -392,7 +393,7 @@ function HFConsole() {
             matrix<span style={{ color: "#1f8a52" }}>&gt;</span>
           </span>
           <input ref={inputRef} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKey}
-            placeholder="ask anything, or run a command — matrix search <query>" spellCheck={false}
+            placeholder="run a command — matrix search <query>" spellCheck={false}
             style={{ flex: 1, minWidth: 0, height: "100%", background: "transparent", border: "none", outline: "none",
               color: "#d2ffdf", fontFamily: "var(--hf-mono)", fontSize: 14 }} />
           <button type="submit" aria-label="Send" disabled={streaming} style={{ display: "inline-flex", alignItems: "center",
