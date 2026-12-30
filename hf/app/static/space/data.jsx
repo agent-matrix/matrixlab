@@ -135,7 +135,7 @@ function renderSearch(query, type, items, total) {
   if (!items.length) {
     return { tone: "warn", lines: [
       `no results for "${query}"${type ? " --type " + type : ""}.`,
-      'try a broader query, e.g. matrix search "microsoft learn"',
+      'try a broader query, e.g. matrix search "Microsoft Learn"',
     ] };
   }
   const lines = items.map((it) => {
