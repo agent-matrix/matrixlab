@@ -395,3 +395,8 @@ def test_what_is_looked_up(web):
 def test_answers_are_plain_text(web):
     web.answer = "Use **Mac Voice Mcp** with `matrix`."
     assert question("voice").json()["answer"] == "Use Mac Voice Mcp with matrix."
+
+
+def test_only_exact_names_count():
+    assert ask._named("VibeTool AI (Image, Voice)", "Try VibeTool AI.") and ask._named("Email", "Use Email: it sends.")
+    assert not ask._named("Cli", "Install Matrix CLI.") and not ask._named("Email", "Emails are sent.")
