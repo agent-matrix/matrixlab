@@ -153,7 +153,7 @@ def build(line: str, aliases: dict[str, dict]) -> tuple[str, list[str], str | No
     if command == "search":
         query = " ".join(plain)
         if not WORD.match(query):
-            raise Refused('Say what to search for, for example: matrix search "microsoft learn"')
+            raise Refused("Say what to search for, for example: matrix search Microsoft Learn")
         limit = str(options.get("--limit", "8"))
         if not limit.isdigit() or not 1 <= int(limit) <= 20:
             raise Refused("--limit is a number from 1 to 20.")

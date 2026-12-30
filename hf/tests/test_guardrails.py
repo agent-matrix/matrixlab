@@ -409,7 +409,7 @@ def test_the_suggested_examples_run_without_ai_and_are_never_outdated():
     page = client.get("/static/space/hf-console.jsx")
     chips = re.search(r"const chips = \[(.*?)\];", page.text, re.S).group(1)
     assert re.findall(r"""'([^']*)'|"([^"]*)\"""", chips) == [
-        ("", "matrix help"), ("", "matrix search github"), ('matrix install "Microsoft Learn MCP" --alias learn', ""),
+        ("", "matrix help"), ("", "matrix search Microsoft Learn"), ('matrix install "Microsoft Learn MCP" --alias learn', ""),
         ("", "matrix run learn"), ('matrix do learn "What is Azure Functions?"', ""),
     ]
     for path in ("/", "/static/space/hf-console.jsx", "/static/space/data.jsx"):
