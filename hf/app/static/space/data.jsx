@@ -164,39 +164,6 @@ function parseCmd(raw) {
   return { cmd: (pos[0] || "").toLowerCase(), pos, flags };
 }
 
-function chatReply(q) {
-  const lower = q.toLowerCase();
-  const lines = ["matrix · assistant"];
-  if (/(hi|hello|hey|yo)\b/.test(lower) && q.length < 16) {
-    lines.push("Hey — I'm your guide to the MatrixHub catalog. Ask about agents, tools, or MCP servers,");
-    lines.push("or describe what you want to build and I'll point you to the right systems + commands.");
-  } else if (/voice|call|phone|support/.test(lower)) {
-    lines.push("Let's see what the catalog has for voice:");
-    lines.push("  matrix search voice");
-  } else if (/image|visual|picture|photo|design/.test(lower)) {
-    lines.push("Let's see what the catalog has for images:");
-    lines.push("  matrix search image");
-  } else if (/doc|office|spreadsheet|email|excel|word/.test(lower)) {
-    lines.push("Let's see what the catalog has for documents and email:");
-    lines.push("  matrix search office --type mcp_server");
-  } else if (/install|deploy|set ?up|run|start/.test(lower)) {
-    lines.push("The core loop is discover → install → run:");
-    lines.push('  matrix install "Microsoft Learn MCP" --alias learn');
-    lines.push('  matrix run learn   ·   matrix do learn "What is Azure Functions?"');
-  } else if (/mcp|protocol|server|sse/.test(lower)) {
-    lines.push("MCP servers give AI assistants tools. MatrixHub is the registry — the pip of agents & MCP servers.");
-    lines.push("  matrix search <topic> --type mcp_server   ·   matrix mcp test");
-  } else if (/what|how|explain|who|why|matrix|hub|use|do you/.test(lower)) {
-    lines.push("MatrixHub is a marketplace for AI agents, tools, and MCP servers — discover, install,");
-    lines.push("and run them in seconds. Tell me your goal, or run: matrix search <topic>.");
-  } else {
-    lines.push("I can help you discover and run AI infrastructure. Describe the goal, or search the catalog:");
-    lines.push("  matrix search \"" + q.slice(0, 32) + "\"");
-  }
-  lines.push("(plain text chats with the Matrix · type matrix help for commands)");
-  return { tone: "ok", lines };
-}
-
 function responseFor(raw) {
   const input = raw.trim();
   if (!input) return null;
@@ -261,7 +228,8 @@ function responseFor(raw) {
       "or just ask in plain English — e.g. “which server is best for voice?”",
     ] };
   }
-  return chatReply(input);
+  // Plain English: the server looks in the catalog and asks Matrix AI (app/ask.py).
+  return { action: "ask", question: input };
 }
 
 Object.assign(window, {

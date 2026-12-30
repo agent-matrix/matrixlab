@@ -78,6 +78,10 @@ await MatrixLabSandbox.run(
 ```
 
 Notes for cross-origin (matrixhub.io) embedding:
+- Questions in plain English go to `POST /api/ask` (`app/ask.py`). It looks in the live catalog, gives the entries it
+  finds to [Matrix AI](https://huggingface.co/spaces/ruslanmv/matrix-ai), and lists only entries the answer names. At
+  most 6 questions a minute for each visitor and 30 for everybody. Matrix AI stores questions and answers to improve
+  them, and the console says so.
 - The console's `matrix` commands run in the real CLI through `POST /api/cli` (`app/cli_session.py`). Only listed
   commands and approved servers are accepted. To approve another server, add it to `APPROVED` there: its publisher must
   host it, it must need no account, and its tools must only read.

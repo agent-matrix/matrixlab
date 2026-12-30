@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.sandbox import run_verification
+from app.ask import router as ask_router
 from app.cli_session import router as cli_router
 from app.mcp_sandbox import is_trusted, require_token, router as mcp_sandbox_router
 from app.shell import router as shell_router
@@ -19,6 +20,7 @@ from app.repo_sandbox import find as find_repo_run, router as repo_router
 app = FastAPI(title="MatrixLab HF Backend", version="1.2.0")
 app.include_router(mcp_sandbox_router)
 app.include_router(cli_router)
+app.include_router(ask_router)
 app.include_router(repo_router)
 app.include_router(shell_router)
 
