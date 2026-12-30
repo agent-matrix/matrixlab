@@ -11,6 +11,7 @@ const HF_TONE = {
 const HF_BOOT = [
   "hub https://api.matrixhub.io",
   "Ask Matrix in plain English, or run a command.",
+  "Questions are saved to improve the answers: please don't share personal data.",
 ];
 
 function HFLine({ text, tone }) {
@@ -34,6 +35,7 @@ function HFConsole() {
   const cmdHist = React.useRef([]);
   const cmdIdx = React.useRef(-1);
   const cliSession = React.useRef(null);
+  const asked = React.useRef([]);
 
   // Real installed matrix-cli / matrix-python-sdk versions (GET /api/version).
   // Deps are unpinned in requirements.txt, so this reflects whatever latest is
@@ -195,6 +197,10 @@ function HFConsole() {
       setTimeout(() => runCli(res.line), 160);
       return;
     }
+    if (res && res.action === "ask") {
+      setTimeout(() => runAsk(res.question), 160);
+      return;
+    }
     if (res && res.action === "search") {
       setTimeout(() => runSearch(res.query, res.type, res.limit), 160);
       return;
@@ -224,6 +230,39 @@ function HFConsole() {
       const lines = String(d.output).split("\n");
       if (d.restarted) lines.unshift("(your 10-minute session ended, so this is a new one)");
       show(d.ok ? "ok" : d.refused ? "warn" : "err", lines);
+    } catch (e) {
+      show("err", ["The console can't be reached right now. Please try again in a minute."]);
+    } finally {
+      inputRef.current && inputRef.current.focus();
+    }
+  }
+
+  // A question in plain English. The last two are sent along, so "and for iPhone?" works.
+  async function runAsk(question) {
+    let idx = -1;
+    setHistory((h) => { idx = h.length; return [...h, { tone: "dim", lines: ["· asking Matrix AI …"] }]; });
+    const show = (tone, lines) => setHistory((h) => {
+      if (idx < 0 || idx >= h.length) return h; // block was cleared
+      const c = h.slice();
+      c[idx] = { tone, lines };
+      return c;
+    });
+    try {
+      const r = await fetch("/api/ask", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, before: asked.current }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { show("warn", [typeof d.detail === "string" ? d.detail : "Please ask a shorter question."]); return; }
+      const found = d.entries.flatMap((e) => ["  " + e.name, "    matrix show " + e.id]);
+      if (d.answer) {
+        asked.current = [...asked.current, { question, answer: d.answer.slice(0, 2000) }].slice(-2);
+        show("ok", ["matrix · assistant", ...d.answer.split("\n"), ...(found.length ? ["", "in the catalog:", ...found] : []),
+          "(answered by Matrix AI — check important facts)"]);
+      } else {
+        show("warn", ["Matrix AI isn't answering right now.",
+          ...(found.length ? ["The catalog has these:", ...found] : ["You can search the catalog: matrix search <topic>"])]);
+      }
     } catch (e) {
       show("err", ["The console can't be reached right now. Please try again in a minute."]);
     } finally {

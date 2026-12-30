@@ -33,7 +33,8 @@ from pydantic import BaseModel, Field
 router = APIRouter(prefix="/api/cli", tags=["cli"])
 
 SESSION_SECONDS = 600
-MAX_SESSIONS = 40
+MAX_SESSIONS = 200  # each is a small temporary folder
+PER_ADDRESS = 4     # sessions of one visitor: a new one replaces the oldest
 MAX_PARALLEL = 4
 COMMAND_SECONDS = 45
 MAX_OUTPUT = 12_000
@@ -211,6 +212,7 @@ class Visitor:
     expires: float
     aliases: dict[str, dict] = field(default_factory=dict)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    who: str = ""
 
 
 visitors: dict[str, Visitor] = {}
@@ -223,33 +225,36 @@ def _expire(now: float) -> None:
         shutil.rmtree(visitors.pop(key).home, ignore_errors=True)
 
 
-def _visitor(session: str | None) -> tuple[str, Visitor, bool]:
+def _visitor(session: str | None, who: str = "") -> tuple[str, Visitor, bool]:
     now = time.monotonic()
     _expire(now)
     if session in visitors:
         return session, visitors[session], False
+    own = [k for k, v in visitors.items() if v.who == who and not v.lock.locked()]
+    if len(own) >= PER_ADDRESS:
+        shutil.rmtree(visitors.pop(own[0]).home, ignore_errors=True)
     if len(visitors) >= MAX_SESSIONS:
         raise HTTPException(503, "The console is busy. Please try again in a few minutes.")
     key = secrets.token_urlsafe(24)
     home = Path(tempfile.mkdtemp(prefix="matrix-cli-"))
-    visitors[key] = Visitor(home, now + SESSION_SECONDS)
+    visitors[key] = Visitor(home, now + SESSION_SECONDS, who=who)
     return key, visitors[key], session is not None
 
 
-def _limit(who: str) -> None:
+def limit(who: str, most: int, message: str = "Too many commands. Please wait a minute.") -> None:
+    """At most so many a minute."""
     now = time.monotonic()
     for key in [k for k, q in _recent.items() if not q or now - q[-1] > 60]:
         del _recent[key]
-    for key, most in ((who, PER_VISITOR), ("*", EVERYBODY)):
-        seen = _recent.setdefault(key, deque())
-        while seen and now - seen[0] > 60:
-            seen.popleft()
-        if len(seen) >= most:
-            raise HTTPException(429, "Too many commands. Please wait a minute.")
-        seen.append(now)
+    seen = _recent.setdefault(who, deque())
+    while seen and now - seen[0] > 60:
+        seen.popleft()
+    if len(seen) >= most:
+        raise HTTPException(429, message)
+    seen.append(now)
 
 
-def _address(request: Request) -> str:
+def address(request: Request) -> str:
     # The proxy in front of the Space appends the real address, so the last one counts.
     forwarded = request.headers.get("x-forwarded-for", "")
     return forwarded.split(",")[-1].strip() or (request.client.host if request.client else "?")
@@ -329,8 +334,9 @@ class Line(BaseModel):
 
 @router.post("")
 async def run_line(body: Line, request: Request) -> dict:
-    _limit(_address(request))
-    key, visitor, restarted = _visitor(body.session)
+    limit(address(request), PER_VISITOR)
+    limit("*", EVERYBODY)
+    key, visitor, restarted = _visitor(body.session, address(request))
     async with visitor.lock:
         try:
             command, args, alias = build(body.line, visitor.aliases)
