@@ -37,7 +37,7 @@ class RunResult:
     summary: str = ""
 
 
-def run_verification(zip_bytes: bytes, timeout: int = 120) -> RunResult:
+def run_verification(zip_bytes: bytes, timeout: int = 120, run_tests: bool = False) -> RunResult:
     """Unpack a ZIP and run a multi-stage verification pipeline."""
     steps: list[StepResult] = []
     work_dir = tempfile.mkdtemp(prefix="matrixlab_")
@@ -80,7 +80,9 @@ def run_verification(zip_bytes: bytes, timeout: int = 120) -> RunResult:
             steps.append(step)
 
         # Stage 7: Run tests if present
-        step = _run_tests(project_dir, timeout=min(timeout, 60))
+        # The tests are the uploader's own code, so only a trusted caller may run them.
+        step = _run_tests(project_dir, timeout=min(timeout, 60)) if run_tests else StepResult(
+            name="tests", status="skipped", message="Tests are not run for public uploads.")
         steps.append(step)
 
         # Determine overall status
@@ -274,21 +276,10 @@ def _import_test(project_dir: str, timeout: int = 30) -> StepResult:
         main_file = py_files[0]
 
     try:
-        result = subprocess.run(
-            ["python", "-c", f"import ast; ast.parse(open('{main_file}').read())"],
-            capture_output=True, text=True, timeout=timeout,
-            cwd=project_dir,
-        )
-        if result.returncode == 0:
-            return StepResult(name="import_test", status="success", message=f"Parsed {main_file.name} successfully.")
-        return StepResult(
-            name="import_test", status="warning",
-            message=f"Parse check had issues.", logs=result.stderr[:500],
-        )
-    except subprocess.TimeoutExpired:
-        return StepResult(name="import_test", status="warning", message="Import test timed out.")
-    except Exception as e:
-        return StepResult(name="import_test", status="warning", message=str(e)[:200])
+        ast.parse(main_file.read_text(errors="ignore"))
+    except (SyntaxError, ValueError, OSError) as e:
+        return StepResult(name="import_test", status="warning", message="Parse check had issues.", logs=str(e)[:500])
+    return StepResult(name="import_test", status="success", message=f"Parsed {main_file.name} successfully.")
 
 
 def _run_tests(project_dir: str, timeout: int = 60) -> StepResult:

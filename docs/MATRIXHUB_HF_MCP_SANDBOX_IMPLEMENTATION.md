@@ -77,7 +77,7 @@ frontend-snippets/matrixhub-sandbox-client.ts
 Deploy the `hf/` directory as a Docker Space. Configure these Space secrets:
 
 ```text
-MATRIXLAB_SANDBOX_TOKEN=<random shared secret>
+MATRIX_LAB_KEY=<random shared secret>
 MATRIXLAB_MCP_MAX_TTL_SECONDS=600
 MATRIXLAB_MCP_MAX_SESSIONS=1
 MATRIXLAB_MCP_INSTALL_TIMEOUT_SECONDS=120
@@ -99,7 +99,7 @@ python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# edit HF_SPACE_URL and MATRIXLAB_SANDBOX_TOKEN
+# edit HF_SPACE_URL and MATRIX_LAB_KEY
 set -a && . ./.env && set +a
 uvicorn app.main:app --reload --port 8080
 ```

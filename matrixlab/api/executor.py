@@ -195,8 +195,7 @@ def execute_run(
 ) -> RunResponse:
     """Validate a repo/branch/(patch) by running profile commands in a sandbox.
 
-    Uses the deterministic dry-run/stub path when ``MATRIXLAB_DRY_RUN`` is set
-    or when the repo cannot be cloned, so tests stay offline and fast.
+    Uses the deterministic dry-run path when ``MATRIXLAB_DRY_RUN`` is set, so tests stay offline and fast. A repository that cannot be cloned is "error".
     """
     profile = get_profile(profile_name)
     if profile is None:
@@ -215,6 +214,7 @@ def execute_run(
     run_id = _new_run_id()
     start = time.monotonic()
 
+    fell_back = False
     if dry_run_enabled():
         exit_code, stdout, stderr = 0, _synthetic_logs(
             profile, commands, repo_url, branch
@@ -228,13 +228,12 @@ def execute_run(
             profile, commands, repo_url, branch, timeout_seconds, patch
         )
         if fell_back:
-            # Repo unreachable -> deterministic stub, mirroring dry-run.
-            exit_code, stdout, stderr = 0, _synthetic_logs(
-                profile, commands, repo_url, branch
-            ), ""
+            # Nothing was run, so this must never look like a pass.
+            exit_code, stdout = 1, ""
+            stderr = "[matrixlab] the repository could not be downloaded, so nothing was run"
 
     duration_ms = int((time.monotonic() - start) * 1000)
-    status = "passed" if exit_code == 0 else "failed"
+    status = "error" if fell_back else "passed" if exit_code == 0 else "failed"
 
     artifacts: List[Artifact] = []
     if collect_artifacts:

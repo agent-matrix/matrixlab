@@ -35,7 +35,7 @@ from typing import Any
 # Order matters (first match wins).
 SANDBOX_REGISTRY: list[dict[str, Any]] = [
     {"key": "filesystem", "pattern": r"(?:mcp[-_])?server[-_]filesystem", "word": r"\bfilesystem\b",
-     "runtime": "node", "start_command": "npx -y @modelcontextprotocol/server-filesystem /tmp"},
+     "runtime": "node", "start_command": "npx -y @modelcontextprotocol/server-filesystem ."},
     {"key": "everything", "pattern": r"(?:mcp[-_])?server[-_]everything", "word": r"\beverything\b",
      "runtime": "node", "start_command": "npx -y @modelcontextprotocol/server-everything"},
     {"key": "memory", "pattern": r"(?:mcp[-_])?server[-_]memory", "word": r"\bmemory\b",

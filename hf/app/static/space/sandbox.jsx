@@ -36,18 +36,16 @@
     // should set this to the Space URL or to its own proxy base.
     baseUrl: "",
     // Optional bearer token. Same-origin Space usually leaves this empty
-    // (the Space enforces its own MATRIXLAB_SANDBOX_TOKEN server-side).
+    // (the Space enforces its own MATRIX_LAB_KEY server-side).
     token: "",
     // Optional async token provider (preferred for matrixhub.io).
     getToken: null,
     // Default plan used by the console "Test in sandbox" affordance.
     // A safe, curated reference MCP server that lists tools without secrets.
     defaultPlan: {
-      entity_id: "mcp_server:filesystem",
-      runtime: "node",
-      start_command: "npx -y @modelcontextprotocol/server-filesystem /tmp",
+      entity_id: "modelcontextprotocol/server-filesystem",
       transport: "stdio",
-      ttl_seconds: 600, // 10-minute trial sandbox, then auto-shutdown
+      ttl_seconds: 120, // the server is stopped after two minutes
     },
   };
 

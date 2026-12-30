@@ -8,5 +8,5 @@ httpx>=0.28.0
 # Matrix CLI + SDK — intentionally UNPINNED so the Space always installs the
 # latest published versions. The console reports whatever is actually
 # installed via GET /api/version.
-matrix-cli
-matrix-python-sdk
+matrix-cli[mcp]>=0.1.9
+matrix-python-sdk>=0.1.13
