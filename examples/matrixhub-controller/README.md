@@ -13,7 +13,7 @@ python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# edit HF_SPACE_URL and MATRIXLAB_SANDBOX_TOKEN
+# edit HF_SPACE_URL and MATRIX_LAB_KEY
 set -a && . ./.env && set +a
 uvicorn app.main:app --reload --port 8080
 ```

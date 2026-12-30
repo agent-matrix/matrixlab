@@ -6,7 +6,7 @@ from typing import Any, AsyncIterator
 import httpx
 
 HF_SPACE_URL = os.environ.get("HF_SPACE_URL", "").rstrip("/")
-SANDBOX_TOKEN = os.environ.get("MATRIXLAB_SANDBOX_TOKEN", "")
+SANDBOX_TOKEN = os.environ.get("MATRIX_LAB_KEY", "")
 
 
 def _headers() -> dict[str, str]:
