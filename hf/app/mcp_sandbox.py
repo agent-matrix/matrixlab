@@ -4,6 +4,10 @@ This module is the runtime that lives inside the Hugging Face Docker Space.
 MatrixHub should call it through the MatrixHub backend only, never directly from
 browser clients.
 
+Callers without MATRIX_LAB_KEY (including everyone, when it is not set)
+can only start the reference servers listed in app/plan.py and see their tools.
+Their own commands, tool calls and environment variables are not accepted.
+
 Scope of this MVP:
 - Start one or a few short-lived stdio MCP server subprocesses.
 - Initialize the MCP server and run tools/list.
@@ -18,8 +22,10 @@ hardened multi-tenant arbitrary-code execution platform.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
+import secrets
 import shlex
 import shutil
 import time
@@ -32,6 +38,8 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from app.plan import verify
+
 router = APIRouter(prefix="/mcp", tags=["mcp-sandbox"])
 
 MAX_TTL_SECONDS = int(os.environ.get("MATRIXLAB_MCP_MAX_TTL_SECONDS", "600"))
@@ -41,7 +49,7 @@ MAX_RPC_SECONDS = int(os.environ.get("MATRIXLAB_MCP_RPC_TIMEOUT_SECONDS", "20"))
 MAX_LOG_CHARS = int(os.environ.get("MATRIXLAB_MCP_MAX_LOG_CHARS", "20000"))
 MAX_EVENT_HISTORY = int(os.environ.get("MATRIXLAB_MCP_MAX_EVENT_HISTORY", "200"))
 BASE_WORKDIR = Path(os.environ.get("MATRIXLAB_MCP_WORKDIR", "/tmp/matrixlab-mcp-sessions"))
-SANDBOX_TOKEN = os.environ.get("MATRIXLAB_SANDBOX_TOKEN", "").strip()
+TOKEN_SHA256 = os.environ.get("MATRIX_LAB_KEY_SHA256", "").strip()  # set by start.py
 
 # Per-session memory budget (MB) used to derive a safe concurrent-session cap
 # from the Hugging Face instance specs when MATRIXLAB_MCP_MAX_SESSIONS=auto.
@@ -100,6 +108,9 @@ def _resolve_max_sessions() -> int:
 
 
 MAX_SESSIONS = _resolve_max_sessions()
+# Visitors without the token: a few short sessions that only list the tools.
+MAX_PUBLIC_SESSIONS = 5
+PUBLIC_TTL_SECONDS = 120
 
 # Keep this narrow for the free HF MVP. Add more prefixes only after review.
 ALLOWED_BINARIES = {"npx", "uvx", "pipx", "python", "python3", "node"}
@@ -118,7 +129,7 @@ TERMINAL_STATUSES = {"expired", "deleted", "failed", "timeout", "install_failed"
 class StartSessionRequest(BaseModel):
     entity_id: str = Field(..., min_length=1, max_length=160)
     runtime: Literal["node", "python", "generic"] = "generic"
-    start_command: str = Field(..., min_length=2, max_length=1000)
+    start_command: str | None = Field(default=None, min_length=2, max_length=1000)
     install_command: str | None = Field(default=None, max_length=1000)
     transport: Literal["stdio"] = "stdio"
     ttl_seconds: int = Field(default=600, ge=30, le=600)
@@ -182,11 +193,33 @@ class Session:
 sessions: dict[str, Session] = {}
 
 
-def _require_auth(authorization: str | None) -> None:
-    if not SANDBOX_TOKEN:
-        return
-    if authorization != f"Bearer {SANDBOX_TOKEN}":
-        raise HTTPException(status_code=401, detail="missing or invalid sandbox token")
+def is_trusted(authorization: str | None) -> bool:
+    """True for a caller that has the Space's own token. Without a token set, nobody is."""
+    scheme, _, token = (authorization or "").partition(" ")
+    return bool(TOKEN_SHA256) and scheme.lower() == "bearer" and secrets.compare_digest(
+        hashlib.sha256(token.strip().encode()).hexdigest(), TOKEN_SHA256)
+
+
+def require_token(authorization: str | None) -> None:
+    if not is_trusted(authorization):
+        raise HTTPException(status_code=401, detail="this needs MATRIX_LAB_KEY")
+
+
+def _reference_server(entity_id: str) -> dict[str, Any]:
+    """The approved server for a public visitor. Never a command from the request."""
+    verdict = verify({"id": entity_id})
+    if not verdict["testable"]:
+        raise HTTPException(status_code=403, detail="This server can't be tested online: " + verdict["reason"])
+    return verdict
+
+
+def _clean_env(home: Path) -> dict[str, str]:
+    """What a sandboxed program may see: never this Space's own variables."""
+    env = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), "HOME": str(home), "LANG": "C.UTF-8"}
+    for name in ("HTTPS_PROXY", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS"):
+        if os.environ.get(name):
+            env[name] = os.environ[name]
+    return env
 
 
 def _validate_command(command: str) -> list[str]:
@@ -347,8 +380,8 @@ async def _run_session(session_id: str, req: StartSessionRequest) -> None:
     session.status = "installing" if req.install_command else "starting"
 
     try:
-        env = os.environ.copy()
-        # Do not pass arbitrary secrets. Only explicit non-sensitive public env.
+        env = _clean_env(session.workdir)
+        # Only explicit non-sensitive public variables are added.
         for key, value in req.env.items():
             if not key.startswith("MATRIXHUB_PUBLIC_"):
                 raise RuntimeError(f"env key not allowed: {key}")
@@ -457,21 +490,29 @@ async def mcp_health():
 
 @router.post("/sessions")
 async def start_session(req: StartSessionRequest, authorization: str | None = Header(default=None)):
-    _require_auth(authorization)
-
+    trusted = is_trusted(authorization)
     active = [s for s in sessions.values() if s.status in ACTIVE_STATUSES]
-    if len(active) >= MAX_SESSIONS:
+    if len(active) >= (MAX_SESSIONS if trusted else min(MAX_SESSIONS, MAX_PUBLIC_SESSIONS)):
         raise HTTPException(status_code=429, detail="no sandbox capacity available")
 
     if req.ttl_seconds > MAX_TTL_SECONDS:
         raise HTTPException(status_code=400, detail=f"max ttl is {MAX_TTL_SECONDS} seconds")
 
+    resolved = f"Accepted sandbox request for {req.entity_id}"
+    if not trusted:
+        verdict = _reference_server(req.entity_id)
+        req = StartSessionRequest(entity_id=req.entity_id, runtime=verdict["runtime"],
+                                  start_command=verdict["start_command"],
+                                  ttl_seconds=min(req.ttl_seconds, PUBLIC_TTL_SECONDS))
+        resolved = f"Starting the official {verdict['reason'].removeprefix('packaged ')}"
+    if not req.start_command:
+        raise HTTPException(status_code=400, detail="start_command is missing")
     if req.install_command:
         _validate_command(req.install_command)
     _validate_command(req.start_command)
 
     BASE_WORKDIR.mkdir(parents=True, exist_ok=True)
-    session_id = "mcp_" + uuid.uuid4().hex[:16]
+    session_id = "mcp_" + uuid.uuid4().hex
     workdir = BASE_WORKDIR / session_id
     workdir.mkdir(parents=True, exist_ok=False)
 
@@ -484,7 +525,7 @@ async def start_session(req: StartSessionRequest, authorization: str | None = He
         expires_at=time.time() + req.ttl_seconds,
     )
     sessions[session_id] = session
-    session.emit("resolve", "ok", f"Accepted sandbox request for {req.entity_id}")
+    session.emit("resolve", "ok", resolved)
 
     asyncio.create_task(_run_session(session_id, req))
     session.cleanup_task = asyncio.create_task(_expire_later(session_id, req.ttl_seconds))
@@ -494,13 +535,12 @@ async def start_session(req: StartSessionRequest, authorization: str | None = He
 
 @router.get("/sessions")
 async def list_sessions(authorization: str | None = Header(default=None)):
-    _require_auth(authorization)
+    require_token(authorization)
     return {"sessions": [_public_session(s) for s in sessions.values()]}
 
 
 @router.get("/sessions/{session_id}")
 async def get_session(session_id: str, authorization: str | None = Header(default=None)):
-    _require_auth(authorization)
     session = sessions.get(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="session not found")
@@ -509,7 +549,6 @@ async def get_session(session_id: str, authorization: str | None = Header(defaul
 
 @router.get("/sessions/{session_id}/events")
 async def stream_events(session_id: str, request: Request, authorization: str | None = Header(default=None)):
-    _require_auth(authorization)
     session = sessions.get(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="session not found")
@@ -534,7 +573,6 @@ async def stream_events(session_id: str, request: Request, authorization: str | 
 
 @router.get("/sessions/{session_id}/tools")
 async def list_tools(session_id: str, authorization: str | None = Header(default=None)):
-    _require_auth(authorization)
     session = sessions.get(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="session not found")
@@ -545,7 +583,7 @@ async def list_tools(session_id: str, authorization: str | None = Header(default
 
 @router.post("/sessions/{session_id}/tools/call")
 async def call_tool(session_id: str, req: ToolCallRequest, authorization: str | None = Header(default=None)):
-    _require_auth(authorization)
+    require_token(authorization)
     session = sessions.get(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="session not found")
@@ -560,7 +598,6 @@ async def call_tool(session_id: str, req: ToolCallRequest, authorization: str | 
 
 @router.delete("/sessions/{session_id}")
 async def delete_session(session_id: str, authorization: str | None = Header(default=None)):
-    _require_auth(authorization)
     if session_id not in sessions:
         raise HTTPException(status_code=404, detail="session not found")
     await cleanup_session(session_id, final_status="deleted")

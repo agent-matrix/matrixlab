@@ -69,7 +69,8 @@ def run_plan(hf_url: str, plan: RepoPlan, timeout_s: float = 180.0) -> dict[str,
         "profile": "custom",
     }
     with httpx.Client(timeout=httpx.Timeout(timeout_s)) as client:
-        r = client.post(f"{hf_url.rstrip('/')}/repo/run", json=payload)
+        r = client.post(f"{hf_url.rstrip('/')}/repo/run", json=payload,
+                        headers={"Authorization": f"Bearer {os.environ.get('MATRIX_LAB_KEY', '')}"})
         r.raise_for_status()
         return r.json()
 

@@ -21,7 +21,7 @@ import httpx
 BASE = os.environ.get("BASE", "http://127.0.0.1:7901").rstrip("/")
 N = int(os.environ.get("N", "10"))
 TTL = int(os.environ.get("TTL", "120"))
-TOKEN = os.environ.get("MATRIXLAB_SANDBOX_TOKEN", "")
+TOKEN = os.environ.get("MATRIX_LAB_KEY", "")
 PLAN = {
     "entity_id": "mcp_server:filesystem",
     "runtime": "node",

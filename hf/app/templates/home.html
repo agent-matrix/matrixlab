@@ -51,17 +51,13 @@
     <div class="glass p-6 mb-12">
       <h2 class="text-lg font-bold text-zinc-200 mb-3">HF Backend API for GitHub Repos</h2>
       <p class="text-sm text-zinc-400 mb-3">
-        This Space can act as a microservice gateway to a MatrixLab Runner at <code class="text-cyan-400">{{ runner_url }}</code>.
+        Agent-Matrix systems can test a repository or a patch here. This needs the key of this Space.
       </p>
-      <pre class="text-xs text-zinc-400 bg-black/40 rounded-lg p-3 overflow-x-auto">curl -X POST /repo/run \
-  -H \"Content-Type: application/json\" \
-  -d '{
-    \"environment_id\": \"gitpilot-main\",
-    \"profile\": \"gitpilot\",
-    \"repo_url\": \"https://github.com/ruslanmv/gitpilot\",
-    \"branch\": \"main\"
-  }'</pre>
-      <p class="text-xs text-zinc-500 mt-2">Profiles available: <code>gitpilot</code>, <code>agent-generator</code>, <code>repoguardian</code>, or <code>custom</code> with your own repo URL.</p>
+      <pre class="text-xs text-zinc-400 bg-black/40 rounded-lg p-3 overflow-x-auto">curl -X POST https://ruslanmv-matrixlab.hf.space/repo/run \
+  -H "Authorization: Bearer $MATRIX_LAB_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"repo_url": "https://github.com/ruslanmv/gitpilot", "branch": "main", "profile": "python-repair"}'</pre>
+      <p class="text-xs text-zinc-500 mt-2">Profiles available: <code>python-repair</code>, <code>node-repair</code>, <code>ci-repair</code>, <code>docs-repair</code>, or send your own <code>commands</code>.</p>
     </div>
 
     <!-- Verification Pipeline -->

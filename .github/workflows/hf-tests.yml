@@ -1,0 +1,24 @@
+name: Console tests
+
+# Runs before the merge that publishes hf/ to the public Space.
+on:
+  pull_request:
+    paths: ["hf/**", ".github/workflows/hf-tests.yml"]
+  push:
+    branches: ["ultimate"]
+    paths: ["hf/**", ".github/workflows/hf-tests.yml"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image the Space will run
+        run: docker build -t console hf
+      - name: Guardrails and the real example
+        run: docker run --rm -e CONSOLE_LIVE=1 console sh -c "pip install -q pytest && python -m pytest -q tests/test_guardrails.py"

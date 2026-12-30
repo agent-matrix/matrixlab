@@ -33,6 +33,7 @@ function HFConsole() {
   const canvasRef = React.useRef(null);
   const cmdHist = React.useRef([]);
   const cmdIdx = React.useRef(-1);
+  const cliSession = React.useRef(null);
 
   // Real installed matrix-cli / matrix-python-sdk versions (GET /api/version).
   // Deps are unpinned in requirements.txt, so this reflects whatever latest is
@@ -84,7 +85,7 @@ function HFConsole() {
       const test = q.get("test");
       const inst = q.get("install");
       if (test) cmd = `matrix mcp test ${test}`;
-      else if (inst) cmd = `matrix install ${inst} --alias ${inst}`;
+      else if (inst) cmd = `matrix install "${inst.replace(/"/g, "")}" --alias learn`;
     } catch (e) { /* no-op */ }
     if (cmd) { deepLinkFired.current = true; setTimeout(() => run(cmd), 250); }
   }, [booted]);
@@ -131,11 +132,11 @@ function HFConsole() {
   }
 
   // Run a REAL hosted sandbox session against /mcp/* and stream its lifecycle
-  // events into the terminal. The SSE stream stays open for the whole 10-min
+  // events into the terminal. The SSE stream stays open for the whole
   // session, so we MUST NOT hold the `streaming` input lock here — otherwise the
   // composer would be disabled for the entire session. Instead we stream into a
   // dedicated history block (by index) and leave the input live.
-  async function runSandbox(entity, startCommand) {
+  async function runSandbox(entity) {
     const SB = window.MatrixLabSandbox;
     if (!SB) { streamResponse({ tone: "err", lines: ["sandbox client not loaded"] }); return; }
     let idx = -1;
@@ -149,7 +150,6 @@ function HFConsole() {
     });
     const plan = {};
     if (entity) plan.entity_id = entity;
-    if (startCommand) plan.start_command = startCommand;
     try {
       await SB.run(plan, (ev) => {
         if (!ev) return;
@@ -162,22 +162,17 @@ function HFConsole() {
         }
         if (ev.step === "ready") {
           push(`✓ sandbox ready · ttl ${ev.data && ev.data.ttl_remaining_seconds || "?"}s`, "ok");
-          push("you can keep typing — try: matrix mcp probe, matrix help", "dim");
+          push("you can keep typing — try: matrix help", "dim");
           return;
         }
         push(`[${ev.step || "event"}] ${ev.message || ""}`.trimEnd(), tone);
       });
-      push("sandbox session ended (auto-expired · /tmp wiped).", "dim");
+      push("sandbox session ended (its files were deleted).", "dim");
     } catch (e) {
-      // Backend not reachable (e.g. static export): show a representative verdict.
-      const who = entity || "the reference MCP server";
-      push(`mcp sandbox test → ${who}`, "ok");
-      push("  ✓ resolve   signed manifest verified", "ok");
-      push("  ✓ boot      runner healthy · 127.0.0.1/health 200", "ok");
-      push("  ✓ probe     tools exposed over SSE", "ok");
-      push("  ✓ call      round-trip ok", "ok");
-      push("verdict: PASS — safe to install", "ok");
-      push("(sandbox backend offline — showing representative verdict)", "dim");
+      let reason = String((e && e.message) || e);
+      try { reason = JSON.parse(reason.slice(reason.indexOf("{"))).detail || reason; } catch (x) { /* not JSON */ }
+      push(reason, "warn");
+      push("try the reference server: matrix mcp test", "warn");
     } finally {
       inputRef.current && inputRef.current.focus();
     }
@@ -193,7 +188,11 @@ function HFConsole() {
     pushUser(clean);
     const res = window.responseFor ? window.responseFor(clean) : { tone: "dim", lines: ["engine offline"] };
     if (res && res.action === "sandbox") {
-      setTimeout(() => runSandbox(res.entity, res.start_command), 160);
+      setTimeout(() => runSandbox(res.entity), 160);
+      return;
+    }
+    if (res && res.action === "cli") {
+      setTimeout(() => runCli(res.line), 160);
       return;
     }
     if (res && res.action === "search") {
@@ -201,6 +200,35 @@ function HFConsole() {
       return;
     }
     setTimeout(() => streamResponse(res), 160);
+  }
+
+  // One line for the real CLI. The server keeps the visitor's session, checks
+  // the command and returns the CLI's own output.
+  async function runCli(line) {
+    let idx = -1;
+    setHistory((h) => { idx = h.length; return [...h, { tone: "dim", lines: ["· running …"] }]; });
+    const show = (tone, lines) => setHistory((h) => {
+      if (idx < 0 || idx >= h.length) return h; // block was cleared
+      const c = h.slice();
+      c[idx] = { tone, lines };
+      return c;
+    });
+    try {
+      const r = await fetch("/api/cli", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ line, session: cliSession.current }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { show("warn", [typeof d.detail === "string" ? d.detail : "That command could not be read."]); return; }
+      cliSession.current = d.session;
+      const lines = String(d.output).split("\n");
+      if (d.restarted) lines.unshift("(your 10-minute session ended, so this is a new one)");
+      show(d.ok ? "ok" : d.refused ? "warn" : "err", lines);
+    } catch (e) {
+      show("err", ["The console can't be reached right now. Please try again in a minute."]);
+    } finally {
+      inputRef.current && inputRef.current.focus();
+    }
   }
 
   // Real catalog search against the live Hub. We render into a dedicated
@@ -240,7 +268,8 @@ function HFConsole() {
       else { cmdIdx.current = cmdHist.current.length; setValue(""); } }
   }
 
-  const chips = ["matrix help", "matrix search github", "matrix install retell-ai", "matrix mcp test", "which server is best for voice?"];
+  const chips = ["matrix help", 'matrix install "Microsoft Learn MCP" --alias learn', "matrix run learn",
+    'matrix do learn "What is Azure Functions?"', "matrix mcp test"];
 
   return (
     <div className="hf-console" style={{ position: "relative", display: "flex", flexDirection: "column", background: "#000402" }}>

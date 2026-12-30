@@ -78,7 +78,12 @@ await MatrixLabSandbox.run(
 ```
 
 Notes for cross-origin (matrixhub.io) embedding:
-- The Space enforces its own `MATRIXLAB_SANDBOX_TOKEN` server-side. For browser
+- The console's `matrix` commands run in the real CLI through `POST /api/cli` (`app/cli_session.py`). Only listed
+  commands and approved servers are accepted. To approve another server, add it to `APPROVED` there: its publisher must
+  host it, it must need no account, and its tools must only read.
+- Without the key, visitors can only start the reference servers in `app/plan.py` and list their
+  tools. Own commands, tool calls, `/repo/run` and running an upload's tests need the key.
+- The Space enforces its own `MATRIX_LAB_KEY` server-side. For browser
   embedding, prefer a **MatrixHub backend proxy** (set `baseUrl` to the proxy) so
   no token is exposed; or supply `getToken: async () => "<short-lived>"`.
 - Enable CORS on the proxy/Space for the marketplace origin.
@@ -90,14 +95,22 @@ Use this Space as a backend entrypoint for testing and debugging AI/code repos, 
 - `https://github.com/ruslanmv/agent-generator`
 - `https://github.com/ruslanmv/RepoGuardian`
 
-The Space sends workload requests to MatrixLab Runner (`MATRIXLAB_RUNNER_URL`), which executes in isolated containers.
+Each run gets its own temporary folder and a clean environment. Runs share one container, so never run hostile code here.
 
 ## Environment Variables
 
 Set these in HF Space settings:
 
-- `MATRIXLAB_RUNNER_URL` (required): e.g. `https://your-runner.example.com`
-- `MATRIXLAB_RUNNER_TIMEOUT_S` (optional, default `120`)
+One setting decides what a caller may do: the secret `MATRIX_LAB_KEY` (24 random characters or more).
+
+| Caller | Gets |
+|---|---|
+| Without the key | The free demo on matrixhub.io: the console with its guardrails |
+| With the key (`Authorization: Bearer <key>`) | The full sandbox: a shell, repository and patch tests, and any MCP server |
+
+If the secret isn't set, everybody gets the demo. Matrix OS uses the same secret, with the same name, for its Terminal.
+
+`start.py` keeps only the key's SHA-256, so a program in the sandbox can't read the key. Never add other secrets.
 
 ## API
 
@@ -106,31 +119,17 @@ Set these in HF Space settings:
 GET /health
 ```
 
-### List repo profiles
+### Test a repository, or a patch before using it
 ```bash
-GET /profiles
+curl -X POST https://ruslanmv-matrixlab.hf.space/repo/run \
+  -H "Authorization: Bearer $MATRIX_LAB_KEY" -H "Content-Type: application/json" \
+  -d '{"repo_url": "https://github.com/agent-matrix/matrix-cli", "branch": "master", "profile": "python-repair"}'
 ```
-
-### Run GitHub repo task through MatrixLab Runner
-```bash
-POST /repo/run
-Content-Type: application/json
-
-{
-  "environment_id": "gitpilot-main",
-  "profile": "gitpilot",
-  "repo_url": "https://github.com/ruslanmv/gitpilot",
-  "default_branch": "main",
-  "branch": "main",
-  "force_rebuild": false
-}
-```
-
-Profiles:
-- `gitpilot`
-- `agent-generator`
-- `repoguardian`
-- `custom` (provide your own `repo_url` + scripts)
+- Profiles: `python-repair`, `node-repair`, `ci-repair`, `docs-repair`. Or send your own `commands`.
+- `POST /repo/validate-patch` is the same with a `patch` (unified diff). If it doesn't apply, nothing runs.
+- `status` is `passed`, `failed` or `error`. `error` means the run could not take place.
+- A real shell is at `POST /shell` (see `app/shell.py`). Matrix OS uses it for "MatrixLab sandbox" in its Terminal.
+- For long runs send `"background": true` and read the result with `GET /runs/{run_id}`.
 
 ### ZIP verification mode (local in Space)
 ```bash
@@ -144,7 +143,7 @@ GET  /runs/{id}
 ```bash
 cd hf
 docker build -t matrixlab-hf-space .
-docker run -p 7860:7860 -e MATRIXLAB_RUNNER_URL=http://host.docker.internal:8000 matrixlab-hf-space
+docker run -p 7860:7860 -e MATRIX_LAB_KEY="$(openssl rand -hex 24)" matrixlab-hf-space
 ```
 
 ## Notes
@@ -173,7 +172,7 @@ This Space can also run as a short-lived MCP server test worker for MatrixHub.io
 
 ### Recommended Space secrets
 
-- `MATRIXLAB_SANDBOX_TOKEN`: bearer token required by `/mcp/*` write/read APIs.
+- `MATRIX_LAB_KEY`: bearer token required by `/mcp/*` write/read APIs.
 - `MATRIXLAB_MCP_MAX_TTL_SECONDS`: default `600`.
 - `MATRIXLAB_MCP_MAX_SESSIONS`: default **`auto`** — derive a safe concurrent cap
   from the instance specs (see Concurrency below). Set an integer to pin it.
@@ -225,7 +224,7 @@ When full, `POST /mcp/sessions` returns `429` so callers can queue/retry.
 
 ```bash
 curl -X POST "$SPACE_URL/mcp/sessions" \
-  -H "Authorization: Bearer $MATRIXLAB_SANDBOX_TOKEN" \
+  -H "Authorization: Bearer $MATRIX_LAB_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "entity_id": "filesystem-demo",
@@ -239,14 +238,14 @@ curl -X POST "$SPACE_URL/mcp/sessions" \
 ### Poll status
 
 ```bash
-curl -H "Authorization: Bearer $MATRIXLAB_SANDBOX_TOKEN" \
+curl -H "Authorization: Bearer $MATRIX_LAB_KEY" \
   "$SPACE_URL/mcp/sessions/$SESSION_ID"
 ```
 
 ### List tools
 
 ```bash
-curl -H "Authorization: Bearer $MATRIXLAB_SANDBOX_TOKEN" \
+curl -H "Authorization: Bearer $MATRIX_LAB_KEY" \
   "$SPACE_URL/mcp/sessions/$SESSION_ID/tools"
 ```
 
@@ -254,7 +253,7 @@ curl -H "Authorization: Bearer $MATRIXLAB_SANDBOX_TOKEN" \
 
 ```bash
 curl -X POST "$SPACE_URL/mcp/sessions/$SESSION_ID/tools/call" \
-  -H "Authorization: Bearer $MATRIXLAB_SANDBOX_TOKEN" \
+  -H "Authorization: Bearer $MATRIX_LAB_KEY" \
   -H "Content-Type: application/json" \
   -d '{"name":"example_tool","arguments":{}}'
 ```
@@ -281,7 +280,7 @@ called by the MatrixHub backend controller when a user clicks **Test in sandbox*
 ### Required Space secrets
 
 ```text
-MATRIXLAB_SANDBOX_TOKEN=<random shared secret>
+MATRIX_LAB_KEY=<random shared secret>
 MATRIXLAB_MCP_MAX_TTL_SECONDS=600
 MATRIXLAB_MCP_MAX_SESSIONS=1
 MATRIXLAB_MCP_INSTALL_TIMEOUT_SECONDS=120
@@ -305,7 +304,7 @@ DELETE /mcp/sessions/{session_id}
 
 ```bash
 curl -X POST "$SPACE_URL/mcp/sessions" \
-  -H "Authorization: Bearer $MATRIXLAB_SANDBOX_TOKEN" \
+  -H "Authorization: Bearer $MATRIX_LAB_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "entity_id": "mcp_server:filesystem",
@@ -320,7 +319,7 @@ Then stream events:
 
 ```bash
 curl -N "$SPACE_URL/mcp/sessions/$SESSION_ID/events" \
-  -H "Authorization: Bearer $MATRIXLAB_SANDBOX_TOKEN"
+  -H "Authorization: Bearer $MATRIX_LAB_KEY"
 ```
 
 This worker is for curated compatibility testing only. Do not pass production
