@@ -27,9 +27,12 @@ function startMatrixRain(canvas) {
   }
 
   function resize() {
+    // The canvas needs a size in CSS. Without one it takes the size set below,
+    // doubles on every resize and crashes phones when the keyboard opens.
+    // So it never gets larger than the window.
     dpr = Math.min(window.devicePixelRatio || 1, 2);
-    width = canvas.clientWidth;
-    height = canvas.clientHeight;
+    width = Math.min(canvas.clientWidth, window.innerWidth);
+    height = Math.min(canvas.clientHeight, window.innerHeight);
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

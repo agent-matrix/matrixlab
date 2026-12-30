@@ -414,3 +414,10 @@ def test_the_suggested_examples_run_without_ai_and_are_never_outdated():
     ]
     for path in ("/", "/static/space/hf-console.jsx", "/static/space/data.jsx"):
         assert client.get(path).headers["cache-control"] == "no-cache", path
+
+
+def test_the_rain_canvas_cannot_grow():
+    """It doubled whenever a phone's keyboard opened, until the page crashed."""
+    console = (Path(__file__).parents[1] / "app/static/space/hf-console.jsx").read_text()
+    canvas = console[console.index("<canvas"):].split("/>")[0]
+    assert 'width: "100%"' in canvas and 'height: "100%"' in canvas

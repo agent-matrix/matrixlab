@@ -68,10 +68,15 @@ function HFConsole() {
     try { window.parent && window.parent.postMessage({ type: "matrixlab:close" }, "*"); } catch (e) { /* no-op */ }
   }
 
+  // On a touch screen this would open the keyboard over the answer.
+  function focusInput() {
+    if (inputRef.current && !window.matchMedia("(pointer: coarse)").matches) inputRef.current.focus();
+  }
+
   const boot = useTypewriter(HF_BOOT, 9, !booted);
 
   React.useEffect(() => {
-    const t = setTimeout(() => { setBooted(true); inputRef.current && inputRef.current.focus(); },
+    const t = setTimeout(() => { setBooted(true); focusInput(); },
       HF_BOOT.join("").length * 9 + 350);
     return () => clearTimeout(t);
   }, []);
@@ -127,7 +132,7 @@ function HFConsole() {
         setTimeout(next, 90 + Math.random() * 70);
       } else {
         setStreaming(false);
-        inputRef.current && inputRef.current.focus();
+        focusInput();
       }
     }
     next();
@@ -176,7 +181,7 @@ function HFConsole() {
       push(reason, "warn");
       push("try the reference server: matrix mcp test", "warn");
     } finally {
-      inputRef.current && inputRef.current.focus();
+      focusInput();
     }
   }
 
@@ -233,7 +238,7 @@ function HFConsole() {
     } catch (e) {
       show("err", ["The console can't be reached right now. Please try again in a minute."]);
     } finally {
-      inputRef.current && inputRef.current.focus();
+      focusInput();
     }
   }
 
@@ -266,7 +271,7 @@ function HFConsole() {
     } catch (e) {
       show("err", ["The console can't be reached right now. Please try again in a minute."]);
     } finally {
-      inputRef.current && inputRef.current.focus();
+      focusInput();
     }
   }
 
@@ -295,7 +300,7 @@ function HFConsole() {
         "check your connection, then: matrix connection",
       ]);
     } finally {
-      inputRef.current && inputRef.current.focus();
+      focusInput();
     }
   }
 
@@ -313,7 +318,7 @@ function HFConsole() {
 
   return (
     <div className="hf-console" style={{ position: "relative", display: "flex", flexDirection: "column", background: "#000402" }}>
-      <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, opacity: 0.12, pointerEvents: "none" }} />
+      <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0.12, pointerEvents: "none" }} />
 
       {/* title strip */}
       <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "space-between",
