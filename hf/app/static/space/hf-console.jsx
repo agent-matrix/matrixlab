@@ -308,7 +308,7 @@ function HFConsole() {
   }
 
   // The example of www.matrixhub.io. None of these commands uses an AI model.
-  const chips = ["matrix help", 'matrix search "Microsoft Learn"', 'matrix install "Microsoft Learn MCP" --alias learn',
+  const chips = ["matrix help", "matrix search Microsoft Learn", 'matrix install "Microsoft Learn MCP" --alias learn',
     "matrix run learn", 'matrix do learn "What is Azure Functions?"'];
 
   return (
