@@ -26,6 +26,15 @@ app.include_router(shell_router)
 
 BASE_DIR = Path(__file__).resolve().parent
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+
+
+@app.middleware("http")
+async def always_current(request, call_next):
+    """Browsers must ask whether a page or script changed, or they keep showing an old console after an update."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers.setdefault("Cache-Control", "no-cache")
+    return response
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 # In-memory run store (zip verification)

@@ -224,8 +224,7 @@ function responseFor(raw) {
   if (isCmdAttempt) {
     return { tone: "warn", lines: [
       `unknown command: ${p.cmd || input}`,
-      "type matrix help for the command reference,",
-      "or just ask in plain English — e.g. “which server is best for voice?”",
+      "type matrix help for the command reference.",
     ] };
   }
   // Plain English: the server looks in the catalog and asks Matrix AI (app/ask.py).

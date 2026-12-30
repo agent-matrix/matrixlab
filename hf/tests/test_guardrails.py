@@ -400,3 +400,17 @@ def test_answers_are_plain_text(web):
 def test_only_exact_names_count():
     assert ask._named("VibeTool AI (Image, Voice)", "Try VibeTool AI.") and ask._named("Email", "Use Email: it sends.")
     assert not ask._named("Cli", "Install Matrix CLI.") and not ask._named("Email", "Emails are sent.")
+
+
+def test_the_suggested_examples_run_without_ai_and_are_never_outdated():
+    import re
+    from app.main import app
+    client = TestClient(app)
+    page = client.get("/static/space/hf-console.jsx")
+    chips = re.search(r"const chips = \[(.*?)\];", page.text, re.S).group(1)
+    assert re.findall(r"""'([^']*)'|"([^"]*)\"""", chips) == [
+        ("", "matrix help"), ("", "matrix search github"), ('matrix install "Microsoft Learn MCP" --alias learn', ""),
+        ("", "matrix run learn"), ('matrix do learn "What is Azure Functions?"', ""),
+    ]
+    for path in ("/", "/static/space/hf-console.jsx", "/static/space/data.jsx"):
+        assert client.get(path).headers["cache-control"] == "no-cache", path
