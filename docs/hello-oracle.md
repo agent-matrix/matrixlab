@@ -27,3 +27,13 @@ Use Linux with unprivileged user and network namespaces and Python 3.12. Install
 Set `MATRIX_HELLO_ROOT` to the hello checkout and include the OS root on `PYTHONPATH`. Run `python -m pytest -q hf/tests/test_lm_independent_check.py`. The HTTP lifecycle test uses an in-process session double and always deletes its session. The stdio cases use the actual pinned subprocess and inject errors at the observer boundary.
 
 For the joint case, build the [loopback test bridge](https://github.com/agent-matrix/matrix-hive-driver/blob/1a2818bfe16b7176f7265a109d285ded2dae273a/docs/hello-dispatch.md) and set `MATRIX_RUNTIME_BRIDGE` to that binary. Include the Guardian and Hive driver source directories and the Architect and Treasury checkout roots on `PYTHONPATH`. Set `NO_PROXY=127.0.0.1,localhost`. Run `python -m pytest -q hf/tests/test_lm_pilot.py`. The test uses a fixed synthetic plan, operator admission and simulated attestation, a real stdio invocation, two fresh Runtime processes and one settlement. A skip is not integration evidence.
+
+## Opt-in loopback routes
+
+`hf/app/hello_routes.py` serves the observer and the oracle when `MATRIXLAB_HELLO_PILOT=1`. Set `MATRIX_HELLO_ROOT`, `MATRIXLAB_HELLO_DB` and `MATRIXLAB_HELLO_STOP_FILE` too. Callers need `MATRIX_LAB_KEY` and must connect from loopback, so a public Space cannot serve these routes.
+
+- `GET /hello/isolation` starts a throwaway process in the same namespaces and reports whether the network was blocked.
+- `POST /hello/observe` makes the one admitted call. A replay returns 409.
+- `POST /hello/verify` judges the private record. It compares the caller's artifact and never accepts a worker's verdict.
+
+The observer and the oracle share one process here, so they are separate from the worker but not from each other. Results stay calibration only. Run just these routes with `uvicorn app.hello_app:app --host 127.0.0.1`.
