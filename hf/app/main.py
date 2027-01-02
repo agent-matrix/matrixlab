@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.sandbox import run_verification
+from app import hello_routes
 from app.ask import router as ask_router
 from app.cli_session import router as cli_router
 from app.mcp_sandbox import is_trusted, require_token, router as mcp_sandbox_router
@@ -23,6 +24,8 @@ app.include_router(cli_router)
 app.include_router(ask_router)
 app.include_router(repo_router)
 app.include_router(shell_router)
+if hello_routes.router is not None:  # Off unless MATRIXLAB_HELLO_PILOT=1
+    app.include_router(hello_routes.router)
 
 BASE_DIR = Path(__file__).resolve().parent
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
